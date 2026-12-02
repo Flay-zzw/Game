@@ -1,0 +1,2 @@
+page { background: #263725; color: #fff2d6; }
+.status { display: flex; min-height: 75vh; align-items: center; justify-content: center; flex-direction: column; gap: 16px; }

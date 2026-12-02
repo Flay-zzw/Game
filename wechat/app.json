@@ -1,0 +1,10 @@
+{
+  "pages": ["pages/game/index"],
+  "window": {
+    "pageOrientation": "landscape",
+    "navigationBarTitleText": "好友牌局",
+    "navigationBarBackgroundColor": "#263725",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#263725"
+  }
+}

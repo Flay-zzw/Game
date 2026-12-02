@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#142e3b"><title>好友牌局 · 星座之夜</title>
+  <link rel="preload" as="image" href="/art/zodiac-characters-woodland.png"><link rel="preload" as="image" href="/art/zodiac-forest-glade.png">
+  <link rel="stylesheet" href="/style.css"><link rel="icon" href="/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+  <div id="scene" aria-hidden="true"></div>
+  <div id="loading"><span class="loading-star">✦</span><p>正在点亮牌桌…</p><small id="load-error">请稍候，朋友的座位已经留好</small></div>
+  <div id="ui">
+    <header class="topbar">
+      <div class="brand"><span class="brand-star">✦</span><span>好友牌局</span><small>星座之夜 · 2D</small></div>
+      <nav>
+        <span id="connection" class="connection">连接中</span>
+        <button id="motion-toggle" class="quiet" aria-pressed="true">动效：开</button>
+        <details id="sound-settings" class="sound-settings" hidden>
+          <summary class="quiet">音效</summary>
+          <div class="sound-panel">
+            <div class="sound-row">
+              <span id="sound-label">游戏音效</span>
+              <button id="sound-toggle" class="quiet" aria-labelledby="sound-label" aria-pressed="true">已开启</button>
+            </div>
+            <label class="sound-row" for="sound-volume">音量 <input id="sound-volume" type="range" min="0" max="100" value="45"></label>
+            <label class="sound-row" for="sound-preview-clip">试听音效
+              <select id="sound-preview-clip"><option value="reveal">牌桌翻牌</option></select>
+            </label>
+            <div class="sound-row">
+              <button id="sound-preview" class="quiet">试听</button>
+              <p id="sound-status" role="status"></p>
+            </div>
+          </div>
+        </details>
+        <details id="table-rules" class="sound-settings" hidden>
+          <summary class="quiet">规则</summary>
+          <div class="sound-panel rules-panel" tabindex="0" aria-label="规则速查">
+            <dl>
+              <dt>出牌</dt><dd>每次扣 1～3 张，都声明为本轮目标牌。目标牌和 Joker 算真牌，夹一张其他牌就是诈唬。</dd>
+              <dt>质疑</dt><dd>只查上一手。有假牌，出牌者喝药剂；全是真牌，质疑者喝药剂。只剩你有手牌时必须质疑。</dd>
+              <dt>技能</dt><dd>每人整场可发动一次。小轮重新发牌后，已用技能不会恢复。</dd>
+              <dt>胜负</dt><dd>药剂可能安全，也可能是毒药。喝到毒药即淘汰。最后一名存活者获胜。</dd>
+            </dl>
+            <p><span id="rules-turn-duration"></span>查看规则时倒计时继续。</p>
+            <div class="rules-keys">
+              <button id="table-keys-toggle" class="quiet" aria-label="键盘快捷键" aria-pressed="false" aria-describedby="table-keys-help">键盘快捷键 · 已关闭</button>
+              <p id="table-keys-help"><kbd>1</kbd>–<kbd>5</kbd> 选牌 · <kbd>P</kbd> 出牌 · <kbd>C</kbd> 质疑</p>
+            </div>
+          </div>
+        </details>
+        <button id="inspect" class="quiet">十二星座</button>
+        <button id="leave" class="quiet" hidden>离开房间</button>
+        <button id="exit-practice" class="quiet" hidden>退出练习</button>
+        <button id="exit-demo" class="quiet" hidden>返回首页</button>
+      </nav>
+    </header>
+    <main id="home" class="panel home-panel">
+      <div class="home-top">
+        <p class="eyebrow">THE ZODIAC CLUB</p>
+        <button id="open-records" class="text-button">我的战绩</button>
+      </div>
+      <h1>今晚，<br>谁在说谎？</h1><p class="description">叫上朋友，把答案留在牌桌上。<br>2～4 人 · 星座角色 · 好友诈唬</p>
+      <button id="home-character" class="character-chip"><span id="chosen-character">♈ 白羊座</span><small>更换角色 ↗</small></button>
+      <label class="field-label" for="nickname">你的昵称</label><input id="nickname" maxlength="12" autocomplete="nickname" placeholder="给自己取个名字" value="星友">
+      <button id="create" class="primary">创建房间 <span>↗</span></button>
+      <div class="divider"><span id="join-label">已有朋友开好房间？</span></div>
+      <div class="join-row"><input id="room-code" maxlength="6" inputmode="numeric" autocomplete="off" placeholder="六位房间码" aria-label="六位房间码"><button id="join" class="secondary" disabled>加入</button></div>
+      <p id="join-error" class="join-error" role="status" hidden></p>
+      <button id="invite-cancel" class="text-button invite-cancel" hidden>改用其他房间码</button>
+      <div class="practice-entry">
+        <button id="practice" class="quiet">新手练习</button>
+        <button id="solo" class="quiet" disabled>单人对局</button>
+        <button id="demo" class="text-button">自由试牌 →</button>
+      </div>
+    </main>
+    <div id="hero-name" class="hero-name"><span id="hero-symbol">♈</span><div><b id="hero-sign">白羊座</b><small id="hero-trait">阳光开朗，自带好心情。</small></div></div>
+    <main id="lobby" class="panel lobby-panel" hidden>
+      <p class="eyebrow">A SEAT FOR EVERY FRIEND</p><div class="room-title"><h1>好友房</h1><button id="invite-friends" class="quiet">邀请朋友</button></div>
+      <div class="code-line">房间码 <strong id="code-value"></strong></div>
+      <div id="members" class="members"></div>
+      <button id="lobby-character" class="character-chip"><span>更换我的星座</span><small>十二种独立形象 ↗</small></button>
+      <label id="room-turn-edit" class="room-pace" for="room-turn-seconds">普通回合限时
+        <select id="room-turn-seconds"></select>
+      </label>
+      <div id="room-turn-view" class="room-pace" hidden><span>普通回合限时</span><b id="room-turn-value" aria-live="polite"></b></div>
+      <p class="room-rule">2 人起，全员准备后由房主开始</p>
+      <p id="lobby-connection" class="inline-notice lobby-connection" role="status" hidden></p>
+      <div class="room-actions"><button id="ready" class="primary">准备</button><button id="start" class="secondary" disabled>开始游戏</button></div>
+      <p id="room-notice" class="inline-notice"></p><p class="sample-note">准备后锁定角色，可先取消准备再更换。</p>
+    </main>
+    <main id="table-ui" hidden>
+      <div class="match-bar">
+        <p id="last-claim" role="status" hidden></p>
+        <span id="round-label">第1小轮</span>
+        <div class="target">目标牌 <b id="target-rank">A</b></div>
+        <span id="phase-timer" role="timer">30s</span>
+        <span id="phase-progress" aria-hidden="true" hidden></span>
+      </div>
+      <section id="practice-guide" class="practice-guide" aria-labelledby="practice-title" hidden>
+        <div class="practice-instruction">
+          <p id="practice-step" class="practice-step"></p>
+          <h2 id="practice-title" tabindex="-1" aria-describedby="practice-copy"></h2>
+          <p id="practice-copy"></p>
+        </div>
+        <div class="practice-controls">
+          <button id="practice-next" class="primary" hidden></button>
+          <button id="practice-replay" class="quiet" hidden>再练一次</button>
+        </div>
+      </section>
+      <div id="opponents" class="opponents"></div>
+      <div id="table-cue" class="table-cue" role="status" aria-live="polite" hidden><b id="cue-title"></b><span id="cue-detail"></span></div>
+      <div id="phase-banner" class="phase-banner" hidden><span id="phase-eyebrow" class="eyebrow"></span><h2 id="phase-title"></h2><p id="phase-copy"></p></div>
+      <div id="self-info" class="self-info"><b id="self-name"></b><span id="self-status"></span><small class="voice-speaker" hidden>正在说话</small><p id="last-log"></p></div>
+      <section class="hand-area"><div class="hand-caption"><span id="turn-label" role="status">你的手牌</span><small id="selection-count" aria-live="polite">选择 1～3 张</small></div><div id="hand" class="hand"></div></section>
+      <div class="play-actions"><button id="play" class="primary" disabled>出牌</button><button id="challenge" class="secondary" disabled>质疑</button><button id="skill" class="quiet" disabled>技能</button></div>
+      <div class="skill-feedback"><p id="skill-event" aria-live="polite" hidden></p><button id="skill-help" class="quiet" aria-controls="skill-panel" aria-expanded="false" hidden>技能说明</button><button id="skill-notes" class="quiet" hidden>我的情报</button></div>
+      <section id="skill-panel" class="skill-panel" aria-label="星座技能" hidden></section>
+    </main>
+    <main id="results" class="panel results-panel" hidden>
+      <p class="eyebrow">THE LAST STAR STANDING</p>
+      <h1 id="winner-label"></h1>
+      <p id="duration-label"></p>
+      <div id="result-rows"></div>
+      <div class="result-actions">
+        <button id="return-room" class="primary">返回房间</button>
+        <button id="download-recap" class="quiet" aria-describedby="recap-note">下载复盘</button>
+      </div>
+      <p id="recap-note" class="sample-note">复盘文本包含本场昵称和公开牌局记录。</p>
+      <p id="result-note" class="sample-note">朋友还在，准备好就再来一局。</p>
+    </main>
+    <main id="character-ui" class="panel character-panel" hidden><p class="eyebrow">MEET YOUR ZODIAC</p><h1 id="character-title">白羊座</h1><p id="character-skill" class="skill-name"></p><p id="character-description" class="character-description"></p>
+      <div id="character-gender" class="character-gender" role="group" aria-label="角色版本">
+        <button type="button" class="quiet" data-gender="male" aria-pressed="true">男版</button>
+        <button type="button" class="quiet" data-gender="female" aria-pressed="false">女版</button>
+      </div>
+      <div id="character-grid" class="character-grid"></div>
+      <section id="character-performance" class="character-performance" aria-labelledby="character-performance-title">
+        <p id="character-performance-title">动作预览</p>
+        <div><button class="quiet" data-preview="idle">待机</button><button class="quiet" data-preview="talk">说话</button><button class="quiet" data-preview="play">出牌</button><button class="quiet" data-preview="slap">拍桌</button><button class="quiet" data-preview="skill">技能</button><button class="quiet" data-preview="drink">喝药</button><button class="quiet" data-preview="happy">庆祝</button><button class="quiet" data-preview="defeat">失落</button></div>
+      </section>
+      <p id="character-notice" class="sample-note">每场每人可使用一次技能。</p><button id="back-character" class="primary">选好了，返回</button></main>
+    <div class="room-communication">
+    <details id="room-chat" class="room-chat" hidden>
+      <summary>桌边聊天 <span id="chat-unread" class="chat-unread" hidden></span></summary>
+      <div class="chat-body">
+        <div id="chat-feed" class="chat-feed" role="log" aria-label="同房聊天" aria-live="polite" aria-relevant="additions"></div>
+        <div id="chat-phrases" class="chat-phrases" aria-label="快捷文字"></div>
+        <p id="chat-status" class="chat-status"></p>
+      </div>
+    </details>
+    <details id="room-voice" class="room-chat" hidden>
+      <summary>语音<span id="voice-indicator"></span></summary>
+      <div class="chat-body voice-body">
+        <p id="voice-status" class="chat-status" role="status"></p>
+        <div class="voice-actions">
+          <button id="voice-join" class="secondary">加入语音</button>
+          <button id="voice-mic" class="quiet" aria-pressed="false" hidden>开启麦克风</button>
+          <button id="voice-retry" class="quiet" hidden>重新连接</button>
+        </div>
+        <label class="voice-volume" for="voice-volume">语音音量 <input id="voice-volume" type="range" min="0" max="100" value="80"></label>
+        <ul id="voice-roster" aria-label="语音成员"></ul>
+      </div>
+    </details>
+    <details id="match-history" class="room-chat" hidden>
+      <summary>牌局记录</summary>
+      <div class="chat-body history-body">
+        <label class="history-picker" for="history-round">小轮 <select id="history-round"></select></label>
+        <p id="history-status" role="status" hidden></p>
+        <ol id="history-feed" aria-label="公开牌局记录，最新在前" tabindex="0"></ol>
+      </div>
+    </details>
+    </div>
+    <footer><span>✦ 朋友间的星座牌局</span><span>本地试玩 · 非微信真机验证</span></footer>
+    <div id="toast" role="status" aria-live="polite" hidden></div>
+  </div>
+  <dialog id="room-invite" class="sheet-dialog invite-dialog" aria-labelledby="invite-title" aria-describedby="invite-note">
+    <div class="sheet-header">
+      <h2 id="invite-title">邀请朋友</h2>
+      <form method="dialog"><button class="quiet" autofocus>关闭</button></form>
+    </div>
+    <p id="invite-note"></p>
+    <label for="invite-link">邀请链接</label>
+    <div class="invite-row">
+      <input id="invite-link" type="text" readonly spellcheck="false">
+      <button id="copy-invite" class="primary">复制链接</button>
+    </div>
+    <label for="invite-code">房间码</label>
+    <div class="invite-row">
+      <input id="invite-code" type="text" readonly>
+      <button id="copy-code" class="quiet">复制房间码</button>
+    </div>
+    <p id="invite-status" class="invite-status" role="status"></p>
+  </dialog>
+  <dialog id="personal-records" class="sheet-dialog records-dialog" aria-labelledby="records-title" aria-describedby="records-note">
+    <div class="sheet-header">
+      <h2 id="records-title">我的战绩</h2>
+      <form method="dialog"><button class="quiet" autofocus>关闭</button></form>
+    </div>
+    <p id="records-note">最近 20 场已完成对局及已保存的公开复盘，保存在当前浏览器。</p>
+    <div id="records-list">
+    <div class="records-filter">
+      <label for="records-mode">模式</label>
+      <select id="records-mode">
+        <option value="all">全部</option>
+        <option value="solo">单人局</option>
+        <option value="friends">好友局</option>
+      </select>
+      <strong id="records-summary" role="status"></strong>
+    </div>
+    <p id="records-empty" hidden></p>
+    <ol id="records-feed" aria-label="最近战绩，最新在前" tabindex="0"></ol>
+    </div>
+    <section id="record-recap" aria-label="已保存的牌局复盘" hidden>
+      <div class="record-recap-actions">
+        <button id="record-recap-back" class="quiet">返回战绩</button>
+        <button id="record-recap-download" class="primary">下载复盘</button>
+      </div>
+      <pre id="record-recap-text" aria-label="公开复盘内容" tabindex="0"></pre>
+    </section>
+  </dialog>
+  <dialog id="solo-setup" class="sheet-dialog solo-dialog" aria-labelledby="solo-title">
+    <div class="sheet-header">
+      <h2 id="solo-title">单人对局</h2>
+      <form method="dialog"><button class="quiet" autofocus>关闭</button></form>
+    </div>
+    <form id="solo-form">
+      <fieldset class="solo-count">
+        <legend>电脑对手</legend>
+        <div class="solo-count-options">
+          <label><input type="radio" name="opponents" value="1"> 1 名</label>
+          <label><input type="radio" name="opponents" value="2" checked> 2 名</label>
+          <label><input type="radio" name="opponents" value="3"> 3 名</label>
+        </div>
+      </fieldset>
+      <ul id="solo-opponents" aria-label="本局电脑对手"></ul>
+      <label class="solo-style" for="solo-style">电脑风格
+        <select id="solo-style" aria-describedby="solo-style-description"></select>
+      </label>
+      <p id="solo-style-description" class="sample-note"></p>
+      <button id="start-solo" class="primary">开始对局</button>
+    </form>
+  </dialog>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

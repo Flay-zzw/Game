@@ -1,0 +1,28 @@
+{
+  "name": "zodiac-bluff-prototype",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node --preserve-symlinks --preserve-symlinks-main server.mjs",
+    "test": "node --preserve-symlinks --preserve-symlinks-main --test test/*.test.mjs",
+    "test:browser": "node --preserve-symlinks --preserve-symlinks-main scripts/browser-check.mjs",
+    "test:social": "node --preserve-symlinks --preserve-symlinks-main scripts/social-check.mjs",
+    "test:motion": "node --preserve-symlinks --preserve-symlinks-main scripts/motion-check.mjs",
+    "test:performance": "node --preserve-symlinks --preserve-symlinks-main scripts/performance-check.mjs",
+    "test:voice": "node --preserve-symlinks --preserve-symlinks-main scripts/voice-check.mjs",
+    "test:practice": "node --preserve-symlinks --preserve-symlinks-main scripts/practice-check.mjs",
+    "test:invite": "node --preserve-symlinks --preserve-symlinks-main scripts/invite-check.mjs",
+    "test:sound": "node --preserve-symlinks --preserve-symlinks-main scripts/sound-check.mjs",
+    "test:history": "node --preserve-symlinks --preserve-symlinks-main scripts/history-check.mjs",
+    "test:solo": "node --preserve-symlinks --preserve-symlinks-main scripts/solo-check.mjs",
+    "test:records": "node --preserve-symlinks --preserve-symlinks-main scripts/records-check.mjs",
+    "test:connection": "node --preserve-symlinks --preserve-symlinks-main scripts/connection-check.mjs"
+  },
+  "dependencies": {
+    "ws": "^8.18.3"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.56.0"
+  }
+}

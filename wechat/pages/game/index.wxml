@@ -1,0 +1,5 @@
+<web-view wx:if="{{url}}" src="{{url}}" binderror="onGameError"></web-view>
+<view wx:else class="status">
+  <text>{{error}}</text>
+  <button wx:if="{{error === '牌局加载失败，请重试。'}}" bindtap="openGame">重试</button>
+</view>

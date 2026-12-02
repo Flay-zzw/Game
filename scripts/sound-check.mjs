@@ -1,0 +1,201 @@
+import { chromium } from 'playwright-core';
+import assert from 'node:assert/strict';
+import { createApp } from '../server.mjs';
+import { GameService } from '../src/game.mjs';
+import { CHARACTERS } from '../public/characters.js';
+
+let now = Date.now();
+const game = new GameService({ now: () => now });
+const app = createApp({ game });
+await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
+const base = 'http://127.0.0.1:' + app.server.address().port;
+const browser = await chromium.launch({ executablePath: 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe' });
+const errors = [];
+
+async function open(viewport) {
+  const context = await browser.newContext({ viewport, reducedMotion: 'reduce', hasTouch: viewport.width < 500 });
+  await context.addInitScript(() => {
+    const start = AudioBufferSourceNode.prototype.start;
+    const gain = AudioContext.prototype.createGain;
+    const probe = window.soundCheck = { clips: [], gains: [] };
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      const samples = this.buffer.getChannelData(0);
+      const shape = Array.from({ length: 32 }, (_, i) => samples[Math.floor(samples.length * (i + 1) / 33)]);
+      probe.clips.push({ seconds: this.buffer.duration, peak: samples.reduce((max, value) => Math.max(max, Math.abs(value)), 0), shape });
+      return start.apply(this, args);
+    };
+    AudioContext.prototype.createGain = function () {
+      const node = gain.call(this); probe.gains.push(node); return node;
+    };
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(9000);
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(base);
+  await connected(page);
+  return page;
+}
+
+async function connected(page) {
+  await page.waitForFunction(() => window.__prototype?.state.connected && window.__prototype.artReady);
+}
+
+const count = page => page.evaluate(() => window.soundCheck.clips.length);
+const waitClips = (page, total) => page.waitForFunction(total => window.soundCheck.clips.length === total, total);
+const settings = page => page.locator('#sound-settings summary').click();
+const clip = page => page.evaluate(() => window.soundCheck.clips.at(-1));
+
+try {
+  const host = await open({ width: 320, height: 568 }), guest = await open({ width: 1440, height: 900 });
+  await settings(guest);
+  assert.equal(await guest.locator('#sound-toggle').getAttribute('aria-pressed'), 'true');
+  await guest.locator('#sound-toggle').click();
+  await guest.keyboard.press('Escape');
+  await host.locator('#demo').tap();
+  await host.locator('#hand button').first().tap();
+  await host.locator('#play').tap();
+  await waitClips(host, 1);
+  await host.locator('#exit-demo').tap();
+  await settings(host);
+  await host.locator('#sound-toggle').tap();
+  await host.reload();
+  await connected(host);
+  await settings(host);
+  assert.equal(await host.locator('#sound-toggle').getAttribute('aria-pressed'), 'false');
+  await host.locator('#sound-preview').tap();
+  await waitClips(host, 1);
+  assert.equal(await host.locator('#sound-toggle').getAttribute('aria-pressed'), 'false');
+  const sample = await clip(host);
+  assert.ok(sample.peak > .05 && sample.peak < .7 && sample.seconds < .25);
+  const previews = new Map();
+  const selector = host.locator('#sound-preview-clip');
+  for (const { id } of CHARACTERS) {
+    await selector.selectOption(id);
+    await host.locator('#sound-preview').tap();
+    await waitClips(host, previews.size + 2);
+    const preview = await clip(host);
+    assert.ok(preview.peak > .12 && preview.peak < .85 && preview.seconds < .65, id);
+    previews.set(id, preview);
+  }
+  assert.equal(new Set([...previews.values()].map(({ shape }) => JSON.stringify(shape))).size, CHARACTERS.length);
+  await host.locator('#sound-volume').fill('25');
+  await host.waitForFunction(() => Math.abs(window.soundCheck.gains[0].gain.value - .25) < .003);
+  await host.locator('#sound-toggle').tap();
+  await host.keyboard.press('Escape');
+  assert.equal(await host.locator('#sound-settings .sound-panel').isVisible(), false);
+  await host.reload();
+  await connected(host);
+  await settings(host);
+  assert.equal(await host.locator('#sound-toggle').getAttribute('aria-pressed'), 'true');
+  assert.equal(await host.locator('#sound-volume').inputValue(), '25');
+  assert.equal(await count(host), 0);
+  await host.locator('#practice').tap();
+  await waitClips(host, 1);
+  assert.equal(await host.locator('#motion-toggle').getAttribute('aria-pressed'), 'false');
+  assert.equal(await host.locator('#sound-settings .sound-panel').isVisible(), false);
+  await host.locator('#exit-practice').tap();
+
+  await host.locator('#inspect').tap();
+  await host.getByRole('button', { name: '选择金牛座' }).tap();
+  await host.locator('#back-character').tap();
+  await guest.locator('#inspect').click();
+  await guest.getByRole('button', { name: '选择双鱼座' }).click();
+  await guest.locator('#back-character').click();
+  await host.locator('#create').tap();
+  await host.locator('#lobby').waitFor();
+  const code = await host.locator('#code-value').textContent();
+  await guest.locator('#room-code').fill(code);
+  await guest.locator('#join').click();
+  await guest.locator('#ready').click();
+  await host.locator('#ready').tap();
+  await host.locator('#start').tap();
+  await waitClips(host, 2);
+  const room = game.rooms.get(code), match = room.match;
+  await settings(host);
+  assert.equal(await host.locator('#sound-settings .sound-panel').evaluate(panel => {
+    const rect = panel.getBoundingClientRect();
+    const brand = document.querySelector('.brand').getBoundingClientRect();
+    const nav = document.querySelector('.topbar nav').getBoundingClientRect();
+    return rect.left >= 0 && rect.right <= innerWidth && brand.right <= nav.left && nav.right <= innerWidth;
+  }), true);
+  await host.keyboard.press('Escape');
+  const actor = match.players.find(player => player.sign === 'taurus');
+  match.turn = actor.id;
+  match.target = 'A';
+  actor.hand[0].rank = 'K';
+  game.broadcast(room);
+  await host.waitForFunction(revision => window.__prototype.state.room.revision === revision, room.revision);
+  let total = await count(host);
+  await host.locator('#hand button').first().tap();
+  await host.locator('#play').tap();
+  await waitClips(host, ++total);
+  assert.equal(await host.locator('.played-card.revealed').count(), 0);
+  await guest.locator('#challenge').click();
+  await waitClips(host, ++total);
+  assert.equal(await host.locator('.played-card.revealed').count(), 1);
+  await host.getByRole('button', { name: '立即防御' }).tap();
+  await host.waitForFunction(() => window.__prototype.state.match.skillSubmitted);
+  assert.equal(await count(host), total);
+  now += 8001; game.tick();
+  await waitClips(host, ++total);
+  assert.deepEqual(await clip(host), previews.get('taurus'));
+  const revision = room.revision;
+  game.broadcast(room);
+  await host.waitForFunction(revision => window.__prototype.state.room.revision > revision, revision);
+  assert.equal(await count(host), total);
+  assert.equal(await count(guest), 0);
+  await host.reload();
+  await connected(host);
+  await host.waitForFunction(() => window.__prototype.state.match?.phase === 'round-end');
+  await host.locator('#motion-toggle').tap();
+  assert.equal(await count(host), 0);
+  now += 3001; game.tick();
+  await waitClips(host, 1);
+  await settings(host);
+  await host.locator('#sound-toggle').tap();
+  await host.locator('#sound-volume').fill('0');
+  await host.locator('#sound-preview').tap();
+  await host.locator('#sound-status').getByText('音量为 0，请调高后试听。').waitFor();
+  assert.equal(await count(host), 1);
+  await host.locator('#sound-volume').fill('25');
+  await host.locator('#sound-toggle').tap();
+  await settings(guest);
+  await guest.locator('#sound-toggle').click();
+  const pisces = match.players.find(player => player.sign === 'pisces');
+  match.turn = pisces.id;
+  match.target = 'A';
+  pisces.hand[0].rank = 'K';
+  game.broadcast(room);
+  await guest.waitForFunction(revision => window.__prototype.state.room.revision === revision, room.revision);
+  await guest.locator('#hand button').first().click();
+  await guest.locator('#play').click();
+  await host.locator('#challenge').tap();
+  await guest.getByRole('button', { name: '立即防御' }).click();
+  await guest.waitForFunction(() => window.__prototype.state.match.skillSubmitted);
+  const beforeCopy = await count(host);
+  now += 8001; game.tick();
+  await waitClips(host, beforeCopy + 2);
+  assert.deepEqual(await host.evaluate(() => window.soundCheck.clips.slice(-2)), [previews.get('pisces'), previews.get('taurus')]);
+  now += 3001; game.tick();
+  match.turn = actor.id;
+  match.target = 'A';
+  actor.hand[0].rank = 'K';
+  actor.distance = 0;
+  game.broadcast(room);
+  await host.waitForFunction(revision => window.__prototype.state.room.revision === revision, room.revision);
+  await host.locator('#hand button').first().tap();
+  await host.locator('#play').tap();
+  await guest.locator('#challenge').click();
+  await host.waitForFunction(() => window.__prototype.state.match.phase === 'defense');
+  await guest.waitForFunction(() => window.__prototype.state.match.phase === 'defense');
+  const beforeResult = await count(guest);
+  now += 8001; game.tick();
+  assert.equal(match.winner, match.players.find(player => player.id !== actor.id).id);
+  await waitClips(guest, beforeResult + 1);
+  assert.ok((await clip(guest)).seconds > .5);
+  assert.deepEqual(errors, []);
+  console.log('Sound check passed: twelve distinctive previews, live skill cues, Pisces copies, volume, persisted settings and reconnect baseline.');
+} finally {
+  await browser.close();
+  await app.close();
+}
